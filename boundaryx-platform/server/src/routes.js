@@ -1,3 +1,4 @@
+
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -17,6 +18,42 @@ router.post('/auth/login', asyncRoute(async (req,res) => {
  const token=jwt.sign({id:user.id,name:user.name,email:user.email,role:user.role},process.env.JWT_SECRET,{expiresIn:process.env.JWT_EXPIRES_IN||'12h'});
  res.json({token,user:{id:user.id,name:user.name,email:user.email,role:user.role}});
 }));
+
+// TEMPORARY ADMIN PASSWORD SETUP ROUTE
+router.post('/auth/setup-admin', asyncRoute(async (req, res) => {
+  const setupSecret = req.headers['x-admin-setup-secret'];
+
+  if (!process.env.ADMIN_SETUP_SECRET ||
+      setupSecret !== process.env.ADMIN_SETUP_SECRET) {
+    return res.status(403).json({ message: 'Setup not authorized' });
+  }
+
+  const body = z.object({
+    email: z.string().email(),
+    password: z.string().min(12)
+  }).parse(req.body);
+
+  const [rows] = await pool.query(
+    'SELECT id FROM users WHERE email = ? AND role = ? AND is_active = 1',
+    [body.email, 'SUPER_ADMIN']
+  );
+
+  if (rows.length !== 1) {
+    return res.status(404).json({
+      message: 'Active super-admin account not found'
+    });
+  }
+
+  const passwordHash = await bcrypt.hash(body.password, 12);
+
+  await pool.query(
+    'UPDATE users SET password_hash = ? WHERE id = ?',
+    [passwordHash, rows[0].id]
+  );
+
+  res.json({ message: 'Admin password updated successfully' });
+}));
+
 router.get('/auth/me',requireAuth,(req,res)=>res.json({user:req.user}));
 
 router.get('/tournaments',requireAuth,asyncRoute(async(req,res)=>{
