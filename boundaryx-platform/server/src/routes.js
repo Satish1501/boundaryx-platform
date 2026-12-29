@@ -60,7 +60,7 @@ router.get('/tournaments',requireAuth,asyncRoute(async(req,res)=>{
  const [rows]=await pool.query('SELECT * FROM tournaments ORDER BY created_at DESC');res.json(rows);
 }));
 router.post('/tournaments',requireAuth,allowRoles('SUPER_ADMIN','ORGANIZER'),asyncRoute(async(req,res)=>{
- const b=z.object({name:z.string().min(3).max(160),city:z.string().min(2),season:z.string().min(4).max(30),pursePerTeam:z.number().int().positive()}).parse(req.body);
+ const b=z.object({   name:z.string().min(3).max(160),   city:z.string().min(2),   season:z.string().trim().min(1, 'Season is required'),   pursePerTeam:z.number().int().positive() }).parse(req.body);
  const slug=b.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+Date.now().toString().slice(-5);
  const [r]=await pool.query('INSERT INTO tournaments(name,slug,city,season,purse_per_team,created_by) VALUES(?,?,?,?,?,?)',[b.name,slug,b.city,b.season,b.pursePerTeam,req.user.id]);
  res.status(201).json({id:r.insertId,slug,...b});
